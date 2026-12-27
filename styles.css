@@ -886,7 +886,10 @@ body {
 
 #figure-search-input {
   flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
   font: 700 1.05rem/1.3 inherit;
   color: var(--ink);
   background: var(--bg-1);

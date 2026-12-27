@@ -144,6 +144,14 @@ test('an activated update refreshes already-open installed pages', () => {
   }
 });
 
+test('service worker updates bypass stale HTTP-cached shell assets', () => {
+  const sw = read('sw.js');
+  assert.match(sw, /new Request\(url, \{ cache: 'reload' \}\)/,
+    'install precache can pull stale app.js/styles.css from the browser HTTP cache');
+  assert.match(sw, /fetch\(request\.url, \{ cache: 'no-cache' \}\)/,
+    'networkFirst can serve stale HTTP-cached assets alongside a newer index.html');
+});
+
 test('a navigation lands on the page that was actually asked for', () => {
   /*
    * With one page, mapping every navigation to index.html was right. With two
