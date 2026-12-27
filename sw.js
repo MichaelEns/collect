@@ -15,7 +15,7 @@
  * tests/install.test.mjs asserts this list covers every set in the index, so a
  * new series cannot be added without also being made available offline.
  */
-const CACHE = 'collect-v21';
+const CACHE = 'collect-v22';
 
 const SHELL = [
   '/collect/',
@@ -72,7 +72,9 @@ const NETWORK_TIMEOUT_MS = 2500;
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      // Bypass the browser's 10-minute GitHub Pages HTTP cache on a version
+      // bump so an updated index.html is never paired with stale app.js/CSS.
+      .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -135,7 +137,7 @@ function networkFirst(request) {
       caches.match(key).then((cached) => { if (cached) finish(cached); });
     }, NETWORK_TIMEOUT_MS);
 
-    fetch(request)
+    fetch(request.url, { cache: 'no-cache' })
       .then((response) => {
         clearTimeout(timer);
         // Refreshed even if the timeout already served the stale copy, so the
