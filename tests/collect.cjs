@@ -191,6 +191,84 @@ async function main() {
         { name: 'Small Stars Series 3', color: '#8d58d6', backpack: true },
       ]), JSON.stringify(picker.smallStarsIcons));
 
+    /* -------------------------------------------------- figure name lookup */
+
+    console.log('\n--- looking up a figure by name ---');
+    const searchName = async (query) => {
+      await evalJs(`(() => {
+        const el = document.getElementById('figure-search-input');
+        el.value = ${JSON.stringify(query)};
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        return 1;
+      })()`);
+      if (query) {
+        await waitFor(
+          "document.querySelectorAll('.search-hit').length > 0 || /No figures match/.test(document.getElementById('figure-search-result').textContent)",
+          `figure search for "${query}"`,
+        );
+      } else {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return JSON.parse(await evalJs(`JSON.stringify({
+        summary: (document.querySelector('.figure-search-count') || document.querySelector('#figure-search-result .finder-verdict') || {}).textContent || '',
+        hits: [...document.querySelectorAll('.search-hit')].map(el => ({
+          set: el.dataset.set,
+          figure: el.dataset.figure,
+          name: (el.querySelector('.search-hit-name') || {}).textContent || '',
+          rarity: (el.querySelector('.search-hit-rarity') || {}).textContent || '',
+          series: (el.querySelector('.search-hit-series') || {}).textContent || '',
+          have: el.classList.contains('have'),
+        })),
+      })`));
+    };
+
+    const boba = await searchName('Boba Fett');
+    check('searching by name finds matching figures across sets',
+      boba.hits.length >= 2, JSON.stringify(boba.hits));
+    const bobaS2 = boba.hits.find((h) => h.set === 'sw-galaxy-peek-s2');
+    check('showing both the series and the rarity',
+      Boolean(bobaS2) && /Galaxy Peek Series 2/.test(bobaS2.series) && bobaS2.rarity === 'Ultra Rare',
+      JSON.stringify(bobaS2));
+
+    const r2 = await searchName('r2d2');
+    check('punctuation and hyphens do not stop a lookup',
+      r2.hits.some((h) => h.name === 'R2-D2' && /Galaxy Peek Series 1/.test(h.series) && h.rarity === 'Common'),
+      JSON.stringify(r2.hits.slice(0, 4)));
+
+    const woody = await searchName('Woody');
+    check('sets with no recorded rarity say so rather than guessing',
+      woody.hits.some((h) => h.set === 'ts-rerelease' && h.rarity === 'Rarity not listed'),
+      JSON.stringify(woody.hits.slice(0, 4)));
+
+    const nobody = await searchName('zzzz-not-a-figure');
+    check('a name that is not in any set says so clearly',
+      nobody.hits.length === 0 && /No figures match/.test(nobody.summary),
+      JSON.stringify(nobody));
+
+    // Clicking a search hit opens that set and pops open that figure's sheet.
+    await searchName('Boba Fett');
+    await evalJs("document.querySelector('.search-hit[data-set=\"sw-galaxy-peek-s2\"]').click(); 1");
+    await waitFor(
+      "!document.getElementById('sheet').hidden && document.getElementById('sheet-name').textContent === 'Boba Fett'",
+      'Boba Fett sheet from search hit',
+    );
+    const fromSearch = JSON.parse(await evalJs(`JSON.stringify({
+      setId: (window.__collect.state.set || {}).id || null,
+      name: document.getElementById('sheet-name').textContent,
+      rarity: document.getElementById('sheet-rarity').textContent,
+    })`));
+    check('tapping a search result opens that set and that figure card',
+      fromSearch.setId === 'sw-galaxy-peek-s2' && fromSearch.name === 'Boba Fett' && fromSearch.rarity === 'Ultra Rare',
+      JSON.stringify(fromSearch));
+
+    // Return to the picker and clear the search box before the collection tests.
+    await evalJs("location.hash = ''; 1");
+    await waitFor("!document.getElementById('picker').hidden", 'return to picker');
+    await evalJs("document.getElementById('figure-search-clear').click(); 1");
+    await new Promise((r) => setTimeout(r, 150));
+    const cleared = await evalJs("document.getElementById('figure-search-result').textContent");
+    check('clearing the search empties the results', cleared === '', cleared);
+
     /* --------------------------------------------------------- collection */
 
     console.log('\n--- opening Series 2 ---');

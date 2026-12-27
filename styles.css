@@ -871,7 +871,8 @@ body {
 #code-input::placeholder { color: var(--line); letter-spacing: .16em; }
 #code-input:focus { outline: none; border-color: var(--accent); }
 
-#code-clear {
+#code-clear,
+#figure-search-clear {
   flex: 0 0 auto;
   width: 44px;
   height: 44px;
@@ -881,6 +882,90 @@ body {
   border: 1px solid var(--line);
   border-radius: 12px;
   cursor: pointer;
+}
+
+#figure-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 700 1.05rem/1.3 inherit;
+  color: var(--ink);
+  background: var(--bg-1);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 11px 14px;
+}
+
+#figure-search-input::placeholder { color: var(--muted); font-weight: 500; opacity: .7; }
+#figure-search-input:focus { outline: none; border-color: var(--accent); }
+
+.figure-search-result:not(:empty) { margin-top: 12px; }
+
+.figure-search-count {
+  margin: 0 0 10px;
+  font-size: .82rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.figure-search-list {
+  display: grid;
+  gap: 8px;
+}
+
+.search-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-1);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-hit:active { transform: scale(.99); }
+.search-hit:hover,
+.search-hit:focus-visible { border-color: var(--accent); outline: none; }
+
+.search-hit.have {
+  background: var(--card-found);
+  border-color: var(--green);
+}
+
+.search-hit.want { border-color: var(--line); }
+.search-hit.have .chip-mark { color: var(--green); }
+.search-hit.want .chip-mark { color: var(--gold); }
+
+.search-hit-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.search-hit-name {
+  font-size: .95rem;
+  font-weight: 800;
+  flex: 1 1 auto;
+}
+
+.search-hit-rarity {
+  padding: 2px 10px;
+  font-size: .72rem;
+}
+
+.search-hit-rarity-unknown {
+  background: rgba(255, 255, 255, .08);
+  color: var(--muted);
+}
+
+.search-hit-series {
+  font-size: .78rem;
+  color: var(--muted);
 }
 
 .finder-result:not(:empty) { margin-top: 14px; }

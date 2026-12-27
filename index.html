@@ -36,6 +36,24 @@
 
   <!-- Which collection are we looking at. -->
   <section id="picker" aria-label="Your collections">
+    <!--
+      When you are holding a loose figure and do not know which series it came
+      from or whether it is rare, you need to search across every set at once.
+    -->
+    <section id="figure-search" class="finder figure-search" aria-labelledby="figure-search-title">
+      <h2 id="figure-search-title">Look up a figure</h2>
+      <p class="finder-hint" id="figure-search-hint">
+        Type a name to see which series they are in and how rare they are.
+      </p>
+      <div class="finder-row">
+        <input id="figure-search-input" type="search" autocomplete="off"
+               spellcheck="false" aria-describedby="figure-search-hint"
+               placeholder="Boba Fett, Grogu, R2-D2…" />
+        <button id="figure-search-clear" type="button" aria-label="Clear the search" hidden>✕</button>
+      </div>
+      <div id="figure-search-result" class="figure-search-result" role="status" aria-live="polite"></div>
+    </section>
+
     <ul id="set-list" class="set-list"></ul>
     <p id="picker-empty" class="empty" hidden>No sets are installed yet.</p>
 
