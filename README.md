@@ -22,6 +22,8 @@ have Boba Fett.
   recognise in a shop, and the ones you cannot photograph.
 - **Type a capsule's code and see what is inside it, before you open it.** The
   headline feature, and the one worth having in a shop.
+- **Look up any figure by name** on the home screen to see every series they
+  appear in, their rarity, and whether you already have them.
 - **Write down the capsule codes you find**, for batches nobody has recorded yet.
 - **Work out which capsule to buy next**, ranked by how many figures it would
   add. One card per capsule, listing every code it is sold under.

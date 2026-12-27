@@ -35,6 +35,8 @@
 
   const state = {
     index: [],
+    allSets: null,
+    allSetsPromise: null,
     set: null,
     codes: null,
     tags: null,
@@ -429,9 +431,13 @@
 
   /* -------------------------------------------------------------- rendering */
 
+  function rarityFor(set, figure) {
+    if (!figure || !figure.rarity || !set || !set.rarities) return null;
+    return set.rarities.find((r) => r.id === figure.rarity) || null;
+  }
+
   function rarityOf(figure) {
-    if (!figure.rarity || !state.set.rarities) return null;
-    return state.set.rarities.find((r) => r.id === figure.rarity) || null;
+    return rarityFor(state.set, figure);
   }
 
   /*
@@ -576,6 +582,173 @@
       list.appendChild(li);
     }
     $('picker-empty').hidden = state.index.length > 0;
+    const searchInput = $('figure-search-input');
+    if (searchInput && searchInput.value.trim()) {
+      renderFigureSearch(searchInput.value);
+    }
+  }
+
+  /* ------------------------------------------------------ figure name lookup */
+
+  function normaliseSearchText(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function compactSearchText(value) {
+    return normaliseSearchText(value).replace(/\s+/g, '');
+  }
+
+  async function loadAllSets() {
+    if (state.allSets) return state.allSets;
+    if (!state.allSetsPromise) {
+      state.allSetsPromise = Promise.all(
+        state.index.map(async (meta, order) => {
+          try {
+            const resp = await fetch(`/collect/sets/${encodeURIComponent(meta.file)}`);
+            if (!resp.ok) return null;
+            const set = await resp.json();
+            return { meta, set, order };
+          } catch {
+            return null;
+          }
+        })
+      ).then((loaded) => {
+        const valid = loaded.filter(Boolean);
+        // Only cache once at least one set loaded, so a transient failure
+        // can recover on the next attempt.
+        if (valid.length) state.allSets = valid;
+        state.allSetsPromise = null;
+        return valid;
+      });
+    }
+    return state.allSetsPromise;
+  }
+
+  function searchRank(figureName, queryNorm, queryCompact, tokens) {
+    const norm = normaliseSearchText(figureName);
+    const compact = norm.replace(/\s+/g, '');
+    const words = norm.split(' ');
+
+    for (const token of tokens) {
+      const compactToken = token.replace(/\s+/g, '');
+      if (!norm.includes(token) && !compact.includes(compactToken)) return -1;
+    }
+
+    if (norm === queryNorm || compact === queryCompact) return 0;
+    if (norm.startsWith(queryNorm) || compact.startsWith(queryCompact)) return 1;
+    if (words.some((w) => w.startsWith(tokens[0]))) return 2;
+    return 3;
+  }
+
+  function searchFigures(loadedSets, rawQuery) {
+    const queryNorm = normaliseSearchText(rawQuery);
+    if (!queryNorm) return [];
+    const queryCompact = queryNorm.replace(/\s+/g, '');
+    const tokens = queryNorm.split(' ').filter(Boolean);
+    const hits = [];
+
+    for (const { meta, set, order } of loadedSets) {
+      const progress = loadProgress(set.id);
+      for (const [figOrder, figure] of (set.figures || []).entries()) {
+        const rank = searchRank(figure.name, queryNorm, queryCompact, tokens);
+        if (rank < 0) continue;
+        const got = progress[figure.id] || { have: false, dupes: 0 };
+        hits.push({
+          rank,
+          setOrder: order,
+          figOrder,
+          set,
+          meta,
+          figure,
+          rarity: rarityFor(set, figure),
+          have: Boolean(got.have),
+        });
+      }
+    }
+
+    hits.sort((a, b) => (a.rank - b.rank)
+      || (a.setOrder - b.setOrder)
+      || (a.figOrder - b.figOrder));
+    return hits;
+  }
+
+  function buildSearchHit(hit) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'search-hit' + (hit.have ? ' have' : ' want');
+    button.dataset.set = hit.set.id;
+    button.dataset.figure = hit.figure.id;
+
+    const rarityHtml = hit.rarity
+      ? `<span class="rarity-tag search-hit-rarity" style="background:${escapeHtml(hit.rarity.colour)};color:#101010">${escapeHtml(hit.rarity.label)}</span>`
+      : '<span class="rarity-tag search-hit-rarity search-hit-rarity-unknown">Rarity not listed</span>';
+    const emoji = hit.meta.emoji || hit.set.emoji || '📦';
+    const seriesLine = `${emoji} ${hit.set.name}${hit.set.brand ? ' · ' + hit.set.brand : ''}`;
+
+    button.innerHTML = `
+      <span class="search-hit-top">
+        <span class="chip-mark" aria-hidden="true">${hit.have ? '✓' : '★'}</span>
+        <span class="search-hit-name">${escapeHtml(hit.figure.name)}</span>
+        ${rarityHtml}
+      </span>
+      <span class="search-hit-series">${escapeHtml(seriesLine)}</span>`;
+
+    button.addEventListener('click', () => {
+      location.hash = `#set=${encodeURIComponent(hit.set.id)}&figure=${encodeURIComponent(hit.figure.id)}`;
+    });
+    return button;
+  }
+
+  let searchTicket = 0;
+
+  async function renderFigureSearch(raw) {
+    const box = $('figure-search-result');
+    const clear = $('figure-search-clear');
+    if (!box || !clear) return;
+
+    const query = String(raw || '').trim();
+    clear.hidden = !query;
+    const ticket = (searchTicket += 1);
+    box.innerHTML = '';
+    if (!query) return;
+
+    if (!state.allSets) {
+      const loading = document.createElement('p');
+      loading.className = 'finder-sub';
+      loading.textContent = 'Searching all sets…';
+      box.appendChild(loading);
+    }
+
+    const loadedSets = await loadAllSets();
+    if (ticket !== searchTicket) return;
+    box.innerHTML = '';
+
+    const hits = searchFigures(loadedSets, query);
+    if (!hits.length) {
+      const empty = document.createElement('p');
+      empty.className = 'finder-verdict unknown';
+      empty.textContent = `No figures match "${query}".`;
+      box.appendChild(empty);
+      return;
+    }
+
+    const setCount = new Set(hits.map((h) => h.set.id)).size;
+    const summary = document.createElement('p');
+    summary.className = 'figure-search-count';
+    summary.textContent = hits.length === 1
+      ? '1 match'
+      : `${hits.length} matches across ${setCount} ${setCount === 1 ? 'set' : 'sets'}`;
+    box.appendChild(summary);
+
+    const list = document.createElement('div');
+    list.className = 'figure-search-list';
+    for (const hit of hits) list.appendChild(buildSearchHit(hit));
+    box.appendChild(list);
   }
 
   function renderCollection() {
@@ -1169,7 +1342,7 @@
     const ticket = (routeTicket += 1);
     const superseded = () => ticket !== routeTicket;
 
-    const match = /#set=(.+)$/.exec(location.hash || '');
+    const match = /^#set=([^&]+)(?:&figure=(.+))?$/.exec(location.hash || '');
     if (!match) {
       state.set = null;
       state.codes = null;
@@ -1183,6 +1356,7 @@
     }
 
     const id = decodeURIComponent(match[1]);
+    const targetFigureId = match[2] ? decodeURIComponent(match[2]) : null;
     const meta = state.index.find((s) => s.id === id);
     if (!meta) { location.hash = ''; return; }
 
@@ -1221,7 +1395,26 @@
     $('back').hidden = false;
     renderCollection();
     renderFinder();
+    if (targetFigureId) {
+      const targetFigure = figureById(targetFigureId);
+      if (targetFigure) await openSheet(targetFigure);
+    }
   }
+
+  $('figure-search-input').addEventListener('focus', () => {
+    if (state.index.length && !state.allSets) loadAllSets();
+  });
+
+  $('figure-search-input').addEventListener('input', (event) => {
+    renderFigureSearch(event.target.value);
+  });
+
+  $('figure-search-clear').addEventListener('click', () => {
+    const input = $('figure-search-input');
+    input.value = '';
+    renderFigureSearch('');
+    input.focus();
+  });
 
   $('back').addEventListener('click', () => { location.hash = ''; });
   window.addEventListener('hashchange', route);
